@@ -616,8 +616,7 @@ h1 {
 }
 
 .form-field input,
-.form-field textarea,
-.form-field select {
+.form-field textarea {
     width: 100%;
     border: var(--border-w) solid var(--border);
     border-radius: var(--radius);
@@ -632,7 +631,6 @@ h1 {
 
 .form-field input:focus,
 .form-field textarea:focus,
-.form-field select:focus,
 .chip-input-box:focus-within {
     border-color: var(--accent);
     box-shadow: 3px 3px 0 var(--accent);
@@ -648,6 +646,19 @@ h1 {
     font-size: 0.87rem;
     color: var(--muted);
     line-height: 1.5;
+}
+
+.tag-suggestions {
+    display: grid;
+    gap: 8px;
+}
+
+.tag-suggestions[hidden] {
+    display: none;
+}
+
+.tag-suggestions .chip {
+    padding: 6px 10px;
 }
 
 /* ── Chip tag input ───────────────────────────────────────────────────────── */

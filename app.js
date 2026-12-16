@@ -115,8 +115,9 @@
         modalClose: document.getElementById("modal-close"),
         formCancel: document.getElementById("form-cancel"),
         docForm: document.getElementById("doc-form"),
-        cloneSourceField: document.getElementById("clone-source-field"),
-        cloneSource: document.getElementById("clone-source"),
+        tagSuggestions: document.getElementById("tag-suggestions"),
+        tagSuggestionsLabel: document.getElementById("tag-suggestions-label"),
+        tagSuggestionsList: document.getElementById("tag-suggestions-list"),
         fTitle: document.getElementById("f-title"),
         fTheme: document.getElementById("f-theme"),
         fSummary: document.getElementById("f-summary"),
@@ -472,7 +473,6 @@
         document.body.classList.add("modal-open");
         el.themesDatalist.innerHTML = themes.map(function (t) { return '<option value="' + escapeHtml(t) + '">'; }).join("");
         resetForm();
-        populateCloneSources();
         setTimeout(function () { el.fTitle.focus(); }, 50);
     }
 
@@ -482,7 +482,6 @@
         document.body.classList.add("modal-open");
         el.themesDatalist.innerHTML = themes.map(function (t) { return '<option value="' + escapeHtml(t) + '">'; }).join("");
         resetForm();
-        el.cloneSourceField.hidden = true;
         editingDocId = doc.id;
         el.fTitle.value = doc.title;
         el.fTheme.value = doc.theme;
@@ -492,6 +491,7 @@
         (doc.synonyms || []).forEach(function (s) { formSynonyms.add(s); });
         renderChips(el.tagsChipBox, el.fTagsInput, formTags);
         renderChips(el.synonymsChipBox, el.fSynonymsInput, formSynonyms);
+        renderTagSuggestions();
         setModalMode(true);
         setTimeout(function () { el.fTitle.focus(); }, 50);
     }
@@ -509,34 +509,45 @@
         renderChips(el.synonymsChipBox, el.fSynonymsInput, formSynonyms);
         el.formError.hidden = true; el.formError.textContent = "";
         editingDocId = null;
-        el.cloneSourceField.hidden = false;
-        el.cloneSource.innerHTML = '<option value="">Nao copiar</option>';
+        renderTagSuggestions();
         setModalMode(false);
     }
 
-    function populateCloneSources() {
-        var docs = storageApi.getDocs(state.activeProjectId).slice().sort(function (a, b) {
-            return String(a.title || "").localeCompare(String(b.title || ""), "pt-BR");
+    // Sugestoes de tags: mostra as tags ja usadas nos links do tema digitado,
+    // para adicionar uma a uma no formulario (ordenadas por frequencia).
+    function getThemeTags(themeValue) {
+        var target = normalizeText(themeValue);
+        if (!target || !state.activeProjectId || state.dataCorrupted) return [];
+        var counts = new Map();
+        storageApi.getDocs(state.activeProjectId).forEach(function (doc) {
+            if (doc.id === editingDocId || normalizeText(doc.theme) !== target) return;
+            (Array.isArray(doc.tags) ? doc.tags : []).forEach(function (tag) { counts.set(tag, (counts.get(tag) || 0) + 1); });
         });
-        el.cloneSource.innerHTML = '<option value="">Nao copiar</option>';
-        docs.forEach(function (doc) {
-            var option = document.createElement("option");
-            option.value = doc.id;
-            option.textContent = (doc.archived ? "[Arquivado] " : "") + (doc.title || "Sem titulo");
-            el.cloneSource.appendChild(option);
+        return Array.from(counts.keys()).sort(function (a, b) {
+            return counts.get(b) - counts.get(a) || a.localeCompare(b, "pt-BR");
         });
     }
 
-    function copyDocumentFields(docId) {
-        var doc = storageApi.getDocs(state.activeProjectId).find(function (item) { return item.id === docId; });
-        if (!doc) return;
-        el.fTheme.value = doc.theme || "";
-        el.fSummary.value = doc.summary || "";
-        formTags.clear(); formSynonyms.clear();
-        (doc.tags || []).forEach(function (tag) { formTags.add(tag); });
-        (doc.synonyms || []).forEach(function (synonym) { formSynonyms.add(synonym); });
-        renderChips(el.tagsChipBox, el.fTagsInput, formTags);
-        renderChips(el.synonymsChipBox, el.fSynonymsInput, formSynonyms);
+    function renderTagSuggestions() {
+        var theme = el.fTheme.value.trim();
+        var suggestions = getThemeTags(theme);
+        el.tagSuggestionsList.innerHTML = "";
+        el.tagSuggestions.hidden = suggestions.length === 0;
+        if (!suggestions.length) return;
+        el.tagSuggestionsLabel.textContent = "Tags usadas no tema \"" + theme + "\" (clique para adicionar ou remover):";
+        suggestions.forEach(function (tag) {
+            var added = formTags.has(tag);
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "chip" + (added ? " is-selected" : "");
+            btn.setAttribute("aria-pressed", added ? "true" : "false");
+            btn.textContent = (added ? "\u2713 " : "+ ") + tag;
+            btn.addEventListener("click", function () {
+                if (formTags.has(tag)) { formTags.delete(tag); } else { formTags.add(tag); }
+                renderChips(el.tagsChipBox, el.fTagsInput, formTags);
+            });
+            el.tagSuggestionsList.appendChild(btn);
+        });
     }
 
     // Chip inputs
@@ -549,6 +560,7 @@
             chip.querySelector("button").addEventListener("click", function () { chipSet.delete(value); renderChips(box, input, chipSet); });
             box.insertBefore(chip, input);
         });
+        if (chipSet === formTags) renderTagSuggestions();
     }
 
     function flushChipInput(input, box, chipSet) {
@@ -613,7 +625,7 @@
     el.includeArchived.addEventListener("change", function (e) { state.includeArchived = e.target.checked; rebuildIndex(); render(); });
     el.resetFilters.addEventListener("click", function () { resetFilters(true); rebuildIndex(); render(); });
     el.btnNewDoc.addEventListener("click", openModal);
-    el.cloneSource.addEventListener("change", function (e) { if (e.target.value) copyDocumentFields(e.target.value); });
+    el.fTheme.addEventListener("input", renderTagSuggestions);
     el.modalClose.addEventListener("click", closeModal);
     el.formCancel.addEventListener("click", closeModal);
     el.modalOverlay.addEventListener("click", function (e) { if (e.target === el.modalOverlay) closeModal(); });

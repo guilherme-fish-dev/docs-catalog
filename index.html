@@ -112,13 +112,6 @@
 
             <div id="tab-form" class="tab-content">
                 <form id="doc-form" novalidate autocomplete="off">
-                    <div class="form-field" id="clone-source-field">
-                        <label for="clone-source">Copiar informacoes de outro card</label>
-                        <select id="clone-source">
-                            <option value="">Nao copiar</option>
-                        </select>
-                    </div>
-
                     <div class="form-field">
                         <label for="f-title">Titulo *</label>
                         <input id="f-title" type="text" required placeholder="Nome do site, recurso ou conteúdo">
@@ -136,6 +129,10 @@
                             <input id="f-tags-input" type="text" placeholder="Digite e pressione Enter ou virgula">
                         </div>
                         <p class="field-hint">Pressione Enter ou virgula para adicionar cada tag.</p>
+                        <div class="tag-suggestions" id="tag-suggestions" hidden>
+                            <p class="field-hint" id="tag-suggestions-label"></p>
+                            <div class="chip-list" id="tag-suggestions-list"></div>
+                        </div>
                     </div>
 
                     <div class="form-field">
