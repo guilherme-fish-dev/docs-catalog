@@ -118,6 +118,9 @@
         tagSuggestions: document.getElementById("tag-suggestions"),
         tagSuggestionsLabel: document.getElementById("tag-suggestions-label"),
         tagSuggestionsList: document.getElementById("tag-suggestions-list"),
+        synonymSuggestions: document.getElementById("synonym-suggestions"),
+        synonymSuggestionsLabel: document.getElementById("synonym-suggestions-label"),
+        synonymSuggestionsList: document.getElementById("synonym-suggestions-list"),
         fTitle: document.getElementById("f-title"),
         fTheme: document.getElementById("f-theme"),
         fSummary: document.getElementById("f-summary"),
@@ -491,7 +494,7 @@
         (doc.synonyms || []).forEach(function (s) { formSynonyms.add(s); });
         renderChips(el.tagsChipBox, el.fTagsInput, formTags);
         renderChips(el.synonymsChipBox, el.fSynonymsInput, formSynonyms);
-        renderTagSuggestions();
+        renderThemeSuggestions();
         setModalMode(true);
         setTimeout(function () { el.fTitle.focus(); }, 50);
     }
@@ -509,45 +512,56 @@
         renderChips(el.synonymsChipBox, el.fSynonymsInput, formSynonyms);
         el.formError.hidden = true; el.formError.textContent = "";
         editingDocId = null;
-        renderTagSuggestions();
+        renderThemeSuggestions();
         setModalMode(false);
     }
 
-    // Sugestoes de tags: mostra as tags ja usadas nos links do tema digitado,
-    // para adicionar uma a uma no formulario (ordenadas por frequencia).
-    function getThemeTags(themeValue) {
+    // Sugestoes do tema: mostra as tags e os sinonimos ja usados nos links do
+    // tema digitado, para adicionar um a um no formulario (por frequencia).
+    function getThemeValues(themeValue, field) {
         var target = normalizeText(themeValue);
         if (!target || !state.activeProjectId || state.dataCorrupted) return [];
         var counts = new Map();
         storageApi.getDocs(state.activeProjectId).forEach(function (doc) {
             if (doc.id === editingDocId || normalizeText(doc.theme) !== target) return;
-            (Array.isArray(doc.tags) ? doc.tags : []).forEach(function (tag) { counts.set(tag, (counts.get(tag) || 0) + 1); });
+            (Array.isArray(doc[field]) ? doc[field] : []).forEach(function (value) { counts.set(value, (counts.get(value) || 0) + 1); });
         });
         return Array.from(counts.keys()).sort(function (a, b) {
             return counts.get(b) - counts.get(a) || a.localeCompare(b, "pt-BR");
         });
     }
 
-    function renderTagSuggestions() {
+    function renderSuggestionGroup(cfg) {
         var theme = el.fTheme.value.trim();
-        var suggestions = getThemeTags(theme);
-        el.tagSuggestionsList.innerHTML = "";
-        el.tagSuggestions.hidden = suggestions.length === 0;
+        var suggestions = getThemeValues(theme, cfg.field);
+        cfg.list.innerHTML = "";
+        cfg.container.hidden = suggestions.length === 0;
         if (!suggestions.length) return;
-        el.tagSuggestionsLabel.textContent = "Tags usadas no tema \"" + theme + "\" (clique para adicionar ou remover):";
-        suggestions.forEach(function (tag) {
-            var added = formTags.has(tag);
+        cfg.label.textContent = cfg.noun + " no tema \"" + theme + "\" (clique para adicionar ou remover):";
+        suggestions.forEach(function (value) {
+            var added = cfg.set.has(value);
             var btn = document.createElement("button");
             btn.type = "button";
             btn.className = "chip" + (added ? " is-selected" : "");
             btn.setAttribute("aria-pressed", added ? "true" : "false");
-            btn.textContent = (added ? "\u2713 " : "+ ") + tag;
+            btn.textContent = (added ? "\u2713 " : "+ ") + value;
             btn.addEventListener("click", function () {
-                if (formTags.has(tag)) { formTags.delete(tag); } else { formTags.add(tag); }
-                renderChips(el.tagsChipBox, el.fTagsInput, formTags);
+                if (cfg.set.has(value)) { cfg.set.delete(value); } else { cfg.set.add(value); }
+                renderChips(cfg.box, cfg.input, cfg.set);
             });
-            el.tagSuggestionsList.appendChild(btn);
+            cfg.list.appendChild(btn);
         });
+    }
+
+    var suggestionGroups = [
+        { field: "tags", noun: "Tags usadas", set: formTags, box: el.tagsChipBox, input: el.fTagsInput,
+          container: el.tagSuggestions, label: el.tagSuggestionsLabel, list: el.tagSuggestionsList },
+        { field: "synonyms", noun: "Sinonimos usados", set: formSynonyms, box: el.synonymsChipBox, input: el.fSynonymsInput,
+          container: el.synonymSuggestions, label: el.synonymSuggestionsLabel, list: el.synonymSuggestionsList }
+    ];
+
+    function renderThemeSuggestions() {
+        suggestionGroups.forEach(renderSuggestionGroup);
     }
 
     // Chip inputs
@@ -560,7 +574,7 @@
             chip.querySelector("button").addEventListener("click", function () { chipSet.delete(value); renderChips(box, input, chipSet); });
             box.insertBefore(chip, input);
         });
-        if (chipSet === formTags) renderTagSuggestions();
+        suggestionGroups.forEach(function (cfg) { if (cfg.set === chipSet) renderSuggestionGroup(cfg); });
     }
 
     function flushChipInput(input, box, chipSet) {
@@ -625,7 +639,7 @@
     el.includeArchived.addEventListener("change", function (e) { state.includeArchived = e.target.checked; rebuildIndex(); render(); });
     el.resetFilters.addEventListener("click", function () { resetFilters(true); rebuildIndex(); render(); });
     el.btnNewDoc.addEventListener("click", openModal);
-    el.fTheme.addEventListener("input", renderTagSuggestions);
+    el.fTheme.addEventListener("input", renderThemeSuggestions);
     el.modalClose.addEventListener("click", closeModal);
     el.formCancel.addEventListener("click", closeModal);
     el.modalOverlay.addEventListener("click", function (e) { if (e.target === el.modalOverlay) closeModal(); });
